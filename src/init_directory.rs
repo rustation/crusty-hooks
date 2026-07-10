@@ -1,5 +1,9 @@
-use crate::{config, git};
+use crate::{config, git, root};
 use std::collections::HashMap;
+use std::path::PathBuf;
+
+pub(crate) const NO_GIT_DIR_ERROR: &str =
+    "cannot install git hooks: repository root has no .git (jj workspace without colocated git)";
 
 pub(crate) fn init_directory<F, G, H>(
     run_command: F,
@@ -18,10 +22,21 @@ where
     G: Fn(&str, &str, bool) -> Result<(), String>,
     H: Fn(&str) -> Result<bool, ()>,
 {
-    let root_directory_path = match git::get_root_directory_path(&run_command, target_directory) {
-        Ok(Some(path)) => path,
-        _ => return Err(String::from("Failure determining git repo root directory")),
+    let start = match target_directory {
+        Some(dir) => PathBuf::from(dir),
+        None => std::env::current_dir().map_err(|e| e.to_string())?,
     };
+    let repo = root::find_repo_root(&start)?;
+
+    if repo.kind == root::RepoKind::JjOnly {
+        return Err(String::from(NO_GIT_DIR_ERROR));
+    }
+
+    let root_directory_path = repo
+        .path
+        .into_os_string()
+        .into_string()
+        .map_err(|_| String::from("repository root path is not valid UTF-8"))?;
     if git::setup_hooks(
         &run_command,
         &write_file,

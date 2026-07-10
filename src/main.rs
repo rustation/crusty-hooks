@@ -62,7 +62,6 @@ async fn run(hook: String) -> ExitCode {
         .init();
 
     if let Err(err) = crusty_hooks::run(
-        nias::get_command_runner(),
         nias::get_file_existence_checker(),
         nias::get_file_reader(),
         &hook,

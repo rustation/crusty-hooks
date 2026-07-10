@@ -172,6 +172,7 @@ dependencies = [
  "nias",
  "serde",
  "shlex",
+ "tempfile",
  "tokio",
  "toml",
  "tracing",

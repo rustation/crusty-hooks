@@ -86,6 +86,11 @@ Under the `[logging]` table, you can control whether to log the output of runnin
 verbose = false
 ```
 
+## Jujutsu (jj) repositories
+`crusty-hooks run` locates the repository root by walking up from the current directory to the first level containing either a `.git` (directory or worktree pointer file) or a `.jj` directory, so it works in colocated jj repos and in secondary jj workspaces (`jj workspace add`) that have no `.git` at all. Hooks always run against the whole tree from that root; note that in a jj-only workspace any configured hook command that itself invokes `git` will fail, since there is no git repository there.
+
+`crusty-hooks init` installs git hooks and therefore requires a `.git` at the repository root; in a jj-only workspace it exits with an error.
+
 ## Alternatives
 There's a few other git hook utilities available on [crates.io][cratesio], but none of them quite suited our needs so we made crusty-hooks!
 

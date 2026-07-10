@@ -7,6 +7,7 @@ use tracing::{Instrument, instrument};
 mod config;
 mod git;
 mod init_directory;
+mod root;
 
 mod hooks;
 pub use config::ConfigFile;
@@ -37,28 +38,21 @@ where
     )
 }
 
-pub async fn run<F, G, H>(
-    run_command: F,
+pub async fn run<G, H>(
     file_exists: G,
     read_file: H,
     hook_name: &str,
 ) -> Result<(), Box<dyn std::error::Error>>
 where
-    F: Fn(
-        &str,
-        Option<&str>,
-        bool,
-        Option<&HashMap<String, String>>,
-    ) -> Result<Option<String>, Option<String>>,
     G: Fn(&str) -> Result<bool, ()>,
     H: Fn(&str) -> Result<String, ()>,
 {
-    let root_directory_path = match git::get_root_directory_path(&run_command, None) {
-        Ok(Some(path)) => path,
-        _ => {
-            return Err(String::from("Failure determining git repo root directory"))?;
-        }
-    };
+    let repo = root::find_repo_root(&std::env::current_dir()?)?;
+    let root_directory_path = repo
+        .path
+        .into_os_string()
+        .into_string()
+        .map_err(|_| "repository root path is not valid UTF-8")?;
 
     let config_file_contents =
         config::get_config_file_contents(read_file, file_exists, &root_directory_path).map_err(

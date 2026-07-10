@@ -30,6 +30,7 @@ tracing-indicatif = "0.3"
 
 [dev-dependencies]
 insta = "1"
+tempfile = "3"
 
 [build-dependencies]
 ci_info = "0.14"

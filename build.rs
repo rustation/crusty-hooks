@@ -10,6 +10,9 @@ mod config;
 #[path = "src/git.rs"]
 mod git;
 
+#[path = "src/root.rs"]
+mod root;
+
 #[path = "src/init_directory.rs"]
 mod dir;
 

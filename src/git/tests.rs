@@ -1,36 +1,6 @@
 use super::*;
 
-use crate::tests::utils::{GIT_REV_PARSE_CMD, build_simple_command_runner};
-
-mod get_root_directory_path_tests {
-    use super::*;
-
-    #[test]
-    fn uses_git_rev_parse_top_level_command() {
-        let exp = "/usr/me/foo";
-        let target_dir = "";
-        let run_command = |cmd: &str,
-                           dir: Option<&str>,
-                           stream_io: bool,
-                           _env: Option<&HashMap<String, String>>| {
-            if cmd == GIT_REV_PARSE_CMD && dir == Some(target_dir) && !stream_io {
-                Ok(Some(String::from(exp)))
-            } else {
-                Ok(None)
-            }
-        };
-        let act = get_root_directory_path(run_command, Some(target_dir));
-        assert_eq!(act.unwrap(), Some(String::from(exp)));
-    }
-
-    #[test]
-    fn returns_error_on_command_error() {
-        let exp_err = "Ah!";
-        let run_command = build_simple_command_runner(Err(Some(String::from(exp_err))));
-        let act = get_root_directory_path(run_command, None);
-        assert_eq!(act, Err(Some(String::from(exp_err))));
-    }
-}
+use crate::tests::utils::build_simple_command_runner;
 
 mod get_hooks_directory_tests {
     use super::*;

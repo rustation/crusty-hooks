@@ -5,8 +5,6 @@ use std::collections::HashMap;
 pub(crate) mod utils {
     use std::collections::HashMap;
 
-    pub(crate) const GIT_REV_PARSE_CMD: &str = "git rev-parse --show-toplevel";
-
     #[allow(clippy::type_complexity)]
     pub(crate) fn build_simple_command_runner(
         outcome: Result<Option<String>, Option<String>>,
@@ -32,15 +30,43 @@ mod init_directory_tests {
     use super::*;
 
     #[test]
-    fn returns_error_when_root_directory_detect_fails() {
-        let exp_err = "Failure determining git repo root directory";
-        let run_command = build_simple_command_runner(Err(Some(String::from(exp_err))));
+    fn returns_error_when_no_repo_marker_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let run_command = build_simple_command_runner(Ok(Some(String::from(""))));
         let write_file = |_file_path: &str, _contents: &str, _x: bool| {
             panic!("Should not get here");
         };
         let file_exists = |_path: &str| panic!("Should not get here");
-        let result = init(run_command, write_file, file_exists, vec![]);
-        assert_eq!(result, Err(String::from(exp_err)));
+        let result = crate::init_directory::init_directory(
+            run_command,
+            write_file,
+            file_exists,
+            Some(dir.path().to_str().unwrap()),
+            vec![],
+        );
+        assert_eq!(result, Err(String::from(crate::root::NO_REPO_FOUND_ERROR)));
+    }
+
+    #[test]
+    fn returns_error_when_repo_is_jj_only() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(".jj")).unwrap();
+        let run_command = build_simple_command_runner(Ok(Some(String::from(""))));
+        let write_file = |_file_path: &str, _contents: &str, _x: bool| {
+            panic!("Should not get here");
+        };
+        let file_exists = |_path: &str| panic!("Should not get here");
+        let result = crate::init_directory::init_directory(
+            run_command,
+            write_file,
+            file_exists,
+            Some(dir.path().to_str().unwrap()),
+            vec![],
+        );
+        assert_eq!(
+            result,
+            Err(String::from(crate::init_directory::NO_GIT_DIR_ERROR))
+        );
     }
 
     #[test]
@@ -75,18 +101,18 @@ mod init_tests {
     use super::*;
 
     #[test]
-    fn invokes_init_directory_with_cwd() {
-        let run_command = |_cmd: &str,
-                           dir: Option<&str>,
-                           _stream_io: bool,
-                           _env: Option<&HashMap<String, String>>| {
-            if let Some(target_dir) = dir {
-                if target_dir != "." {
-                    return Err(None);
-                }
+    fn invokes_init_directory_with_cwd_root() {
+        let exp_root = crate::root::find_repo_root(&std::env::current_dir().unwrap())
+            .unwrap()
+            .path;
+        let run_command = move |_cmd: &str,
+                                dir: Option<&str>,
+                                _stream_io: bool,
+                                _env: Option<&HashMap<String, String>>| {
+            if dir == Some(exp_root.to_str().unwrap()) {
                 Ok(Some(String::from("")))
             } else {
-                Ok(Some(String::from(".")))
+                Err(None)
             }
         };
         let write_file = |_file_path: &str, _contents: &str, _x: bool| Ok(());
@@ -98,45 +124,24 @@ mod init_tests {
 
 #[cfg(test)]
 mod run_tests {
-    use super::utils::build_simple_command_runner;
     use super::*;
 
     #[tokio::test]
-    async fn returns_error_when_root_directory_detect_fails() {
-        let exp_err = "Failure determining git repo root directory";
-        let run_command = build_simple_command_runner(Err(Some(String::from(exp_err))));
-        let read_file = |_file_path: &str| panic!("");
-        let file_exists = |_path: &str| panic!("");
-
-        let result = run(run_command, file_exists, read_file, "")
-            .await
-            .unwrap_err();
-
-        insta::assert_snapshot!(result, @"Failure determining git repo root directory");
-    }
-
-    #[tokio::test]
     async fn returns_error_when_config_file_missing() {
-        let run_command = build_simple_command_runner(Ok(Some(String::from(""))));
         let read_file = |_file_path: &str| Err(());
         let file_exists = |_path: &str| Ok(false);
 
-        let result = run(run_command, file_exists, read_file, "")
-            .await
-            .unwrap_err();
+        let result = run(file_exists, read_file, "").await.unwrap_err();
 
         insta::assert_snapshot!(result, @"No config file found");
     }
 
     #[tokio::test]
     async fn returns_error_when_config_contents_unloadable() {
-        let run_command = build_simple_command_runner(Ok(Some(String::from(""))));
         let read_file = |_file_path: &str| Err(());
         let file_exists = |_path: &str| Ok(true);
 
-        let result = run(run_command, file_exists, read_file, "")
-            .await
-            .unwrap_err();
+        let result = run(file_exists, read_file, "").await.unwrap_err();
 
         insta::assert_snapshot!(result, @"Failed to parse config file");
     }
@@ -144,13 +149,10 @@ mod run_tests {
     #[tokio::test]
     async fn returns_error_on_invalid_config() {
         let contents = "abc";
-        let run_command = build_simple_command_runner(Ok(Some(String::from(""))));
         let read_file = |_file_path: &str| Ok(String::from(contents));
         let file_exists = |_path: &str| Ok(true);
 
-        let result = run(run_command, file_exists, read_file, "pre-push")
-            .await
-            .unwrap_err();
+        let result = run(file_exists, read_file, "pre-push").await.unwrap_err();
 
         insta::assert_snapshot!(result, @r"
         TOML parse error at line 1, column 4
@@ -163,27 +165,16 @@ mod run_tests {
 
     #[tokio::test]
     async fn returns_err_when_script_fails() {
-        let exp_err = "crashed";
         let contents = r#"[hooks]
             pre-commit = "cargo test"
 
             [logging]
             verbose = false
         "#;
-        let run_command = |cmd: &str,
-                           _dir: Option<&str>,
-                           _stream_io: bool,
-                           _env: Option<&HashMap<String, String>>| {
-            if cmd == "cargo test" {
-                return Err(Some(String::from(exp_err)));
-            }
-            Ok(Some(String::from("")))
-        };
         let read_file = |_file_path: &str| Ok(String::from(contents));
         let file_exists = |_path: &str| Ok(true);
-        let result = run(run_command, file_exists, read_file, "pre-commit")
-            .await
-            .unwrap_err();
+
+        let result = run(file_exists, read_file, "pre-commit").await.unwrap_err();
 
         insta::assert_snapshot!(result, @r#"
         TOML parse error at line 2, column 26

@@ -1,26 +1,6 @@
 use super::hooks;
 use std::collections::HashMap;
 
-pub(crate) fn get_root_directory_path<F>(
-    run_command: F,
-    target_directory: Option<&str>,
-) -> Result<Option<String>, Option<String>>
-where
-    F: Fn(
-        &str,
-        Option<&str>,
-        bool,
-        Option<&HashMap<String, String>>,
-    ) -> Result<Option<String>, Option<String>>,
-{
-    run_command(
-        "git rev-parse --show-toplevel",
-        target_directory,
-        false,
-        None,
-    )
-}
-
 fn get_hooks_directory<F>(
     run_command: F,
     root_directory: &str,
