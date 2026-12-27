@@ -190,6 +190,18 @@ mod create_hook_files_tests {
     }
 
     #[test]
+    fn uses_absolute_hooks_directory_as_is() {
+        let git_hooks = "/usr/repos/main/.git/hooks";
+        let write_file = |path: &str, _contents: &str, _make_executable: bool| {
+            let file_name = &path[(path.rfind('/').unwrap() + 1)..];
+            assert_eq!(format!("{git_hooks}/{file_name}"), path);
+            Ok(())
+        };
+        let result = create_hook_files(write_file, "/usr/repos/worktree", git_hooks, &[]);
+        assert_eq!(result, Ok(()));
+    }
+
+    #[test]
     fn does_not_create_skipped_hook() {
         let root_dir = "/usr/repos/foo";
         let git_hooks = ".git/hooks";

@@ -1,3 +1,5 @@
+use std::path::Path;
+
 pub(crate) const HOOK_CREATION_ERROR: &str =
     "Fatal error encountered while trying to create git hook files";
 pub const NO_CONFIG_FILE_FOUND_ERROR_CODE: u8 = 3;
@@ -60,7 +62,11 @@ fn get_semver_script_file_contents() -> String {
 }
 
 fn get_file_path(root_directory_path: &str, hooks_directory: &str, file: &str) -> String {
-    format!("{root_directory_path}/{hooks_directory}/{file}")
+    // git answers with an absolute hooks path in a linked worktree; join then drops the root
+    Path::new(root_directory_path)
+        .join(format!("{hooks_directory}/{file}"))
+        .display()
+        .to_string()
 }
 
 pub(super) fn create_hook_files<F>(
